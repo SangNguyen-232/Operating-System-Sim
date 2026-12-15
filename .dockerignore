@@ -1,0 +1,7 @@
+# Only send the build inputs, scheduler test and simulation workloads.
+**
+!Makefile
+!include/*.h
+!src/*.c
+!tests/check_mlq.c
+!input/**

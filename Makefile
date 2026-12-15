@@ -1,4 +1,5 @@
 
+# Keep the local "sched.h" separate from the system <sched.h> used by pthreads.
 INC = -iquote include
 LIB = -lpthread
 
@@ -23,13 +24,12 @@ SCHED_OBJ = $(addprefix $(OBJ)/, cpu.o loader.o)
 HEADER = $(wildcard $(INCLUDE)/*.h)
 
 all: os
-#mem sched os
 
-# Just compile memory management modules
+# Legacy memory target
 mem: $(MEM_OBJ)
 	$(MAKE) $(LFLAGS) $(MEM_OBJ) -o mem $(LIB)
 
-# Just compile scheduler
+# Legacy scheduler target. Use tests/check_mlq.c to check the MLQ scheduler.
 sched: $(SCHED_OBJ)
 	$(MAKE) $(LFLAGS) $(MEM_OBJ) -o sched $(LIB)
 
@@ -40,7 +40,7 @@ os: $(OS_OBJ)
 $(OBJ)/%.o: %.c ${HEADER} $(OBJ)
 	$(MAKE) $(CFLAGS) $< -o $@
 
-# Prepare objectives container
+# Create the object directory
 $(OBJ):
 	mkdir -p $(OBJ)
 

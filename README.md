@@ -1,44 +1,86 @@
-﻿# L05_2212912 — Bản gộp mẫu MLQ và phân trang
+# Operating System Simulator
 
-Bản này dùng mã nguồn và dữ liệu của BTL(MM). Mã lập lịch trong src/sched.c và hàng đợi trong src/queue.c giống hệt BTL(Sched). Không cần sao chép các tệp .o hay chương trình os cũ.
+This C program simulates multilevel queue (MLQ) scheduling and paged memory. A loader admits processes from text files, CPU threads execute their instructions, and a shared timer advances the simulation one slot at a time. The terminal trace shows which process runs, how virtual pages map to RAM, and when a page moves to swap.
 
-## Biên dịch và chạy
+**New to the project?** Follow the [setup and usage guide](GUIDE.md) to install the tools, clone the repository, run a small memory experiment, and check the results.
 
-Mở terminal MSYS2 UCRT64 hoặc Linux có GCC, GNU Make và pthread. Đứng trong thư mục chứa Makefile và chạy
+## Quick start
 
-~~~sh
+Clone the project once, then choose Docker Compose or a native build.
+
+```sh
+git clone https://github.com/SangNguyen-232/Operating-System-Sim.git
+cd Operating-System-Sim
+```
+
+### Docker Compose
+
+Start Docker with Linux containers. Run this command from the directory containing [`compose.yaml`](compose.yaml). Docker builds the C program and runs the scheduler test inside the image build.
+
+```sh
+docker compose up --build
+```
+
+The default [`demo`](input/demo) writes and reads one byte. Look for `read region=0 offset=3 value=42` and `CPU 0 stopped`. The container exits with code `0` when the simulation finishes.
+
+Run the larger workloads or remove the stopped container with the commands below. The [Docker guide](GUIDE.md#run-with-docker-compose) covers setup, custom inputs, logs, and troubleshooting.
+
+```sh
+docker compose run --rm os os_1_singleCPU_mlq_paging
+docker compose run --rm os os_1_mlq_paging
+docker compose down
+```
+
+### Native build
+
+Use Bash on Linux or in MSYS2 UCRT64 on Windows with GCC, GNU Make, and POSIX threads.
+
+```bash
 make -B os
+./os demo
 ./os os_1_singleCPU_mlq_paging
 ./os os_1_mlq_paging
-~~~
+```
 
-Chỉ truyền tên tệp. Chương trình tự thêm input/ vào trước tên. Mỗi cấu hình trên có 8 tiến trình. Tìm 8 dòng “has finished” và lần lượt 1 hoặc 4 dòng “stopped”. Thứ tự log có thể thay đổi giữa các lần chạy.
+### Reading the results
 
-Để thử riêng bộ lập lịch sau khi biên dịch os, chạy
+Pass just the configuration name because `os` adds `input/`. The two larger examples each run eight processes. Look for eight `has finished` messages and either one or four `stopped` messages, depending on the CPU count.
 
-~~~sh
+Both larger workloads attempt invalid memory accesses. The simulator reports them on standard error and continues. The [sample results](GUIDE.md#sample-results) explain which diagnostics to expect and which older files the default build rejects.
+
+## Check the scheduler
+
+Run the [scheduler test](tests/check_mlq.c) in the built container image.
+
+```sh
+docker compose run --rm --entrypoint ./check_mlq os
+```
+
+For a native build, compile and run the test after building `os`.
+
+```bash
 gcc -iquote include -Wall tests/check_mlq.c obj/sched.o obj/queue.o -lpthread -o check_mlq
 ./check_mlq
-~~~
+```
 
-Bài thử thêm các tiến trình có mức 139 và 138, kiểm tra thứ tự FIFO ở mức 138 và tỉ lệ 2 lượt cho mức 138 trên 1 lượt cho mức 139.
+The test checks empty queues, first-in, first-out (FIFO) order at priority 138, and two dispatches at priority 138 for each dispatch at 139. It prints `PASS MLQ priority, FIFO for equal priority and 2:1 slots` on success.
 
-## Các điểm cần gộp
+## How the components fit together
 
-- Trong include/os-cfg.h, bật MLQ_SCHED trước khi common.h khai báo struct pcb_t. Giữ MAX_PRIO bằng 140, MM_PAGING và MM_PAGING_HEAP_GODOWN.
-- Trong include/sched.h, dùng OS_SIM_SCHED_H để tránh trùng QUEUE_H bên include/queue.h. Makefile dùng -iquote include để thư viện pthread vẫn tìm được <sched.h> của hệ thống.
-- Trong src/os.c, giữ phần đọc RAM, bốn vùng swap và kích thước bộ nhớ ảo của BTL(MM). Lấy phép gán proc->prio từ BTL(Sched). Trường priority là giá trị mặc định trong tệp tiến trình. MLQ dùng trường prio lấy từ cấu hình.
-- Bản mẫu cũng bổ sung các header còn thiếu, sửa cảnh báo biên dịch, khởi tạo dữ liệu bộ nhớ, kết thúc nhánh MALLOC trong loader, kiểm tra cấu hình và trả khóa khi truy cập bộ nhớ lỗi. CPU đang rảnh có thể dừng sau khi loader hoàn tất.
+| Files | Role |
+| --- | --- |
+| [`src/os.c`](src/os.c), [`src/timer.c`](src/timer.c) | Read the configuration, start the loader and CPUs, and synchronize time slots. An idle CPU can stop once the loader has finished and no process is ready. |
+| [`src/loader.c`](src/loader.c), [`src/cpu.c`](src/cpu.c) | Parse and execute the instruction streams in [`input/proc/`](input/proc/). |
+| [`src/sched.c`](src/sched.c), [`src/queue.c`](src/queue.c) | Select a priority queue and dispatch its oldest waiting process. |
+| [`src/mm-vm.c`](src/mm-vm.c), [`src/mm.c`](src/mm.c), [`src/mm-memphy.c`](src/mm-memphy.c) | Manage virtual regions, page tables, RAM frames, and swap storage. |
 
-## Dữ liệu kiểm thử
+## Build and integration notes
 
-Các tệp input/ được giữ nguyên. Mỗi cấu hình MLQ có phân trang gồm ba phần.
+This project combines the memory management code and inputs from `BTL(MM)` with the scheduler and queue from `BTL(Sched)` for `L05_2212912`. Build the executable locally so all object files use the same settings.
 
-1. Dòng đầu ghi độ dài lát thời gian, số CPU và số tiến trình.
-2. Dòng tiếp theo ghi dung lượng RAM, bốn vùng swap và kích thước bộ nhớ ảo.
-3. Mỗi tiến trình có thời điểm bắt đầu, tên tệp trong input/proc/ và mức ưu tiên từ 0 đến 139.
+- [`include/os-cfg.h`](include/os-cfg.h) enables `MLQ_SCHED`, `MM_PAGING`, and `MM_PAGING_HEAP_GODOWN`. [`include/common.h`](include/common.h) reads these settings before defining the process control block.
+- `MAX_PRIO` is 140. The process file supplies `priority`, while the configuration supplies `prio`, which MLQ uses to select a queue.
+- [`include/sched.h`](include/sched.h) and [`include/queue.h`](include/queue.h) use separate header guards. The [Makefile](Makefile) uses `-iquote include` so pthreads can still include the system `<sched.h>`.
+- The loader handles `malloc` as a separate instruction. The simulator checks memory sizes and process entries, initializes memory storage to zero, and releases the memory lock when a read or write fails its bounds check.
 
-Sáu cấu hình đã được chạy thử là test, test1, os_1_singleCPU_mlq_paging, os_1_mlq_paging, os_1_mlq_paging_small_1K và os_1_mlq_paging_small_4K. Việc chạy hết tiến trình chưa xác nhận mọi thuật toán quản lý bộ nhớ đều chính xác.
-
-- m0s ghi vào offset 1000 trong vùng chỉ có 100 byte. p0s và p5s đọc và ghi vùng 2, 3 khi chưa cấp phát. Chương trình báo các truy cập này trên stderr và tiếp tục mô phỏng.
-- sched, sched_0, sched_1 và os_1_singleCPU_mlq dùng định dạng cũ thiếu dòng bộ nhớ. os_0_mlq_paging khai báo 4 tiến trình nhưng chỉ có 2 dòng. Bản mẫu báo lỗi cho các cấu hình này.
+Completing a workload confirms that the simulation reached the end of its instruction streams. The scheduler test and sample runs do not establish that all paging and swap operations are correct.

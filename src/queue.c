@@ -8,7 +8,7 @@ int empty(struct queue_t * q) {
 }
 
 void enqueue(struct queue_t * q, struct pcb_t * proc) {
-        /* TODO: put a new process to queue [q] */
+        /* A full queue silently drops new entries. */
         if (q->size < MAX_QUEUE_SIZE) {
                 q->proc[q->size] = proc;
                 q->size++;
@@ -16,9 +16,7 @@ void enqueue(struct queue_t * q, struct pcb_t * proc) {
 }
 
 struct pcb_t * dequeue(struct queue_t * q) {
-        /* TODO: return a pcb whose prioprity is the highest
-         * in the queue [q] and remember to remove it from q
-         * */
+        /* The scheduler selects the priority queue. Each queue uses FIFO order. */
         struct pcb_t * proc = NULL;
         if (q->size != 0) {
                 proc = q->proc[0];

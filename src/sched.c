@@ -36,17 +36,13 @@ void init_scheduler(void) {
 }
 
 #ifdef MLQ_SCHED
-/* 
- *  Stateful design for routine calling
- *  based on the priority and our MLQ policy
- *  We implement stateful here using transition technique
- *  State representation   prio = 0 .. MAX_PRIO, curr_slot = 0..(MAX_PRIO - prio)
+/*
+ * Each visit to priority p allows up to MAX_PRIO - p dispatches.
+ * All CPUs share the current priority and remaining dispatch count.
+ * Skip empty queues and wrap back to priority 0 after MAX_PRIO - 1.
  */
 struct pcb_t * get_mlq_proc(void) {
 	struct pcb_t * proc = NULL;
-	/*TODO: get a process from PRIORITY [ready_queue].
-	 * Remember to use lock to protect the queue.
-	 * */
 	static int curr_prio = 0;
 	static int curr_slot = MAX_PRIO;
 
@@ -103,9 +99,6 @@ void add_proc(struct pcb_t * proc) {
 struct pcb_t * get_proc(void) {
 	
 		struct pcb_t * proc = NULL;
-	/*TODO: get a process from [ready_queue].
-	 * Remember to use lock to protect the queue.
-	 * */
 	pthread_mutex_lock(&queue_lock);
 	if (ready_queue.size != 0) {
 		proc = dequeue(&ready_queue);

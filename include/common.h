@@ -1,7 +1,7 @@
 #ifndef COMMON_H
 #define COMMON_H
 
-/* Define structs and routine could be used by every source files */
+/* Shared simulator types and constants. */
 
 #include <stdint.h>
 
@@ -24,20 +24,20 @@
 #define PAGE_SIZE	(1 << OFFSET_LEN)
 
 enum ins_opcode_t {
-	CALC,	// Just perform calculation, only use CPU
+	CALC,	// Consume one CPU time slot
 	ALLOC,	// Allocate memory
 #ifdef MM_PAGING
 	MALLOC, // Allocate dynamic memory
 #endif
-	FREE,	// Deallocated a memory block
-	READ,	// Write data to a byte on memory
-	WRITE	// Read data from a byte on memory
+	FREE,	// Release a memory block
+	READ,	// Read one byte from memory
+	WRITE	// Write one byte to memory
 };
 
-/* instructions executed by the CPU */
+/* An instruction has up to three operands. */
 struct inst_t {
 	enum ins_opcode_t opcode;
-	uint32_t arg_0; // Argument lists for instructions
+	uint32_t arg_0;
 	uint32_t arg_1;
 	uint32_t arg_2;
 };
@@ -50,32 +50,31 @@ struct code_seg_t {
 struct trans_table_t {
 	/* A row in the page table of the second layer */
 	struct  {
-		addr_t v_index; // The index of virtual address
-		addr_t p_index; // The index of physical address
+		addr_t v_index; // Virtual page index
+		addr_t p_index; // Physical page index
 	} table[1 << SECOND_LV_LEN];
 	int size;
 };
 
-/* Mapping virtual addresses and physical ones */
+/* Map virtual addresses to physical addresses. */
 struct page_table_t {
 	/* Translation table for the first layer */
 	struct {
 		addr_t v_index;	// Virtual index
 		struct trans_table_t * next_lv;
 	} table[1 << FIRST_LV_LEN];
-	int size;	// Number of row in the first layer
+	int size;	// Number of first-level entries
 };
 
-/* PCB, describe information about a process */
+/* Process control block (PCB) */
 struct pcb_t {
 	uint32_t pid;	// PID
-	uint32_t priority; // Default priority, this legacy (FIXED) value depend on process itself
+	uint32_t priority; // Default priority from the process file
 	struct code_seg_t * code;	// Code segment
-	addr_t regs[10]; // Registers, store address of allocated regions
-	uint32_t pc; // Program pointer, point to the next instruction
+	addr_t regs[10]; // Registers used by the legacy memory instructions
+	uint32_t pc; // Index of the next instruction
 #ifdef MLQ_SCHED
-	// Priority on execution (if supported), on-fly aka. changeable
-	// and this vale overwrites the default priority when it existed
+	// MLQ selects the queue using the priority from the simulation configuration.
 	uint32_t prio;     
 #endif
 #ifdef MM_PAGING

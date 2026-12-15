@@ -1,8 +1,4 @@
-//#ifdef MM_PAGING
-/*
- * PAGING based Memory Management
- * Memory management unit mm/mm.c
- */
+/* Page tables, physical frame allocation and swap operations. */
 
 #include "mm.h"
 #include <stdlib.h>
@@ -62,7 +58,7 @@ int pte_set_swap(uint32_t *pte, int swptyp, int swpoff)
 }
 
 /* 
- * pte_set_swap - Set PTE entry for on-line page
+ * pte_set_fpn - Map a resident page to a RAM frame
  * @pte   : target page table entry (PTE)
  * @fpn   : frame page number (FPN)
  */
@@ -112,25 +108,18 @@ while (pgit < pgnum && fpit != NULL) {
 } 
 
 
-    // Tracking for later page replacement activities (if needed)
-    //enlist_pgn_node(&caller->mm->fifo_pgn, pgn);
-
     return 0;
 }
 
 /* 
- * alloc_pages_range - allocate req_pgnum of frame in ram
- * @caller    : caller
- * @req_pgnum : request page num
- * @frm_lst   : frame list
+ * Collect the requested number of RAM frames for the calling process.
+ * Reuse a victim's frame when the free list is empty.
  */
 
 int alloc_pages_range(struct pcb_t *caller, int req_pgnum, struct framephy_struct** frm_lst)
 {
  int pgit, fpn;
-  //struct framephy_struct *newfp_str;
-  //!
-    printf("Starting allocation of %d pages.\n", req_pgnum);
+  printf("Pages requested: %d\n", req_pgnum);
   struct framephy_struct *newfp_str = NULL;
  
   for (pgit = 0; pgit < req_pgnum; pgit++)
@@ -141,17 +130,11 @@ int alloc_pages_range(struct pcb_t *caller, int req_pgnum, struct framephy_struc
       newfp_str->fpn = fpn;
     }
     else
-    { // ERROR CODE of obtaining somes but not enough frames
-     int vicpgn, swpfpn;
-     
-   //  printf("Size cua ramswp la : %d\n",caller->active_mswp->free_fp_list->fpn);
-   
+    {
+      int vicpgn, swpfpn;
+
       if (find_victim_page(caller->mm, &vicpgn) == -1 || MEMPHY_get_freefp(caller->active_mswp, &swpfpn) == -1)
       {
-     
-
-      
-       // printf("Trang bi thay the la %d, %d, %d \n",vicpgn,find_victim_page(caller->mm, &vicpgn),MEMPHY_get_freefp(caller->active_mswp, &swpfpn));
         if (*frm_lst == NULL)
         {
         	printf("Error: Failed to allocate memory for framephy_struct.\n");
@@ -170,23 +153,20 @@ int alloc_pages_range(struct pcb_t *caller, int req_pgnum, struct framephy_struc
         }
       }
       uint32_t vicpte = caller->mm->pgd[vicpgn];
-      //     printf("Befor : %08x\n",vicpte);
-
       int vicfpn = PAGING_PTE_FPN(vicpte);
-      printf("Trang nạn nhân trong bảng trang physicmem là: %d \n",vicfpn);
-            printf("Trang được thay thế trong physicmem swap  là: %d \n",swpfpn);
+      printf("Evicting the page in RAM frame %d\n", vicfpn);
+      printf("Saving the page to swap frame %d\n", swpfpn);
 
       __swap_cp_page(caller->mram, vicfpn, caller->active_mswp, swpfpn); 
       pte_set_swap(&caller->mm->pgd[vicpgn], 0, swpfpn);
-     // printf("Sau khi swap la %08x va số trang trong ram-swap là : %d\n",caller->mm->pgd[vicpgn],pgnswap);
 
       newfp_str->fpn = vicfpn;
-      printf("khung trang sẽ được cấp phát cho tiến trình này  là : %d\n",newfp_str->fpn);
+      printf("Reusing RAM frame %d for this process\n", newfp_str->fpn);
     }
     newfp_str->fp_next = *frm_lst;
     *frm_lst = newfp_str; 
   }
-  printf("Successfully allocated %d pages.\n", req_pgnum);
+  printf("Pages allocated: %d\n", req_pgnum);
    
  
 
@@ -195,7 +175,7 @@ int alloc_pages_range(struct pcb_t *caller, int req_pgnum, struct framephy_struc
 
 
 /* 
- * vm_map_ram - do the mapping all vm are to ram storage device
+ * vm_map_ram - map a virtual address range to RAM frames
  * @caller    : caller
  * @astart    : vm area start
  * @aend      : vm area end
@@ -207,12 +187,8 @@ int vm_map_ram(struct pcb_t *caller, int astart, int aend, int mapstart, int inc
 {
   struct framephy_struct *frm_lst = NULL;
   int ret_alloc;
-  /*@bksysnet: author provides a feasible solution of getting frames
-   *FATAL logic in here, wrong behaviour if we have not enough page
-   *i.e. we request 1000 frames meanwhile our RAM has size of 3 frames
-   *Don't try to perform that case in this simple work, it will result
-   *in endless procedure of swap-off to get frame and we have not provide 
-   *duplicate control mechanism, keep it simple
+  /* @bksysnet: The entire range must fit in RAM at once. The allocator does not
+   * check for duplicate frames when swapping pages out under pressure.
    */
   ret_alloc = alloc_pages_range(caller, incpgnum, &frm_lst);
 
@@ -228,8 +204,7 @@ int vm_map_ram(struct pcb_t *caller, int astart, int aend, int mapstart, int inc
      return -1;
   }
 
-  /* it leaves the case of memory is enough but half in ram, half in swap
-   * do the swaping all to swapper to get the all in ram */
+  /* Only install the mappings after collecting all requested frames. */
   vmap_page_range(caller, mapstart, incpgnum, frm_lst, ret_rg);
 
   return 0;
@@ -260,7 +235,7 @@ int __swap_cp_page(struct memphy_struct *mpsrc, int srcfpn,
 }
 
 /*
- *Initialize a empty Memory Management instance
+ * Initialize the page table and virtual memory areas for a new process.
  * @mm:     self mm
  * @caller: mm owner
  */
@@ -421,5 +396,3 @@ int print_pgtbl(struct pcb_t *caller, uint32_t start, uint32_t end)
 
   return 0;
 }
-
-//#endif

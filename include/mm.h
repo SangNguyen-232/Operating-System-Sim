@@ -3,13 +3,14 @@
 #include "bitops.h"
 #include "common.h"
 
-/* CPU Bus definition */
-#define PAGING_CPU_BUS_WIDTH 22 /* 22bit bus - MAX SPACE 4MB */
-#define PAGING_PAGESZ  256      /* 256B or 8-bits PAGE NUMBER */
-#define PAGING_MEMRAMSZ BIT(10) /* 1MB */
+/* Virtual addresses and page layout */
+#define PAGING_CPU_BUS_WIDTH 22 /* 4 MiB address space */
+#define PAGING_PAGESZ  256      /* 256 bytes per page, 8 bits for the offset */
+/* These constants define masks. The configuration supplies the device sizes. */
+#define PAGING_MEMRAMSZ BIT(10) /* 1 KiB */
 #define PAGING_PAGE_ALIGNSZ(sz) (DIV_ROUND_UP(sz,PAGING_PAGESZ)*PAGING_PAGESZ)
 
-#define PAGING_MEMSWPSZ BIT(14) /* 16MB */
+#define PAGING_MEMSWPSZ BIT(14) /* 16 KiB */
 #define PAGING_SWPFPN_OFFSET 5  
 #define PAGING_MAX_PGN  (DIV_ROUND_UP(BIT(PAGING_CPU_BUS_WIDTH),PAGING_PAGESZ))
 
@@ -87,15 +88,15 @@
 #define PAGING_PGN(x)  GETVAL(x,PAGING_PGN_MASK,PAGING_ADDR_PGN_LOBIT)
 /* Extract FramePHY Number*/
 #define PAGING_FPN(x)  GETVAL(x,PAGING_FPN_MASK,PAGING_ADDR_FPN_LOBIT)
-/* Extract SWAPFPN */
+/* Extract the page number. */
 #define PAGING_PGN(x)  GETVAL(x,PAGING_PGN_MASK,PAGING_ADDR_PGN_LOBIT)
-/* Extract SWAPTYPE */
+/* Extract the frame number. */
 #define PAGING_FPN(x)  GETVAL(x,PAGING_FPN_MASK,PAGING_ADDR_FPN_LOBIT)
 
 /* Memory range operator */
 /* TODO implement the INCLUDE checking mechanism - currently dummy op only */
 #define INCLUDE(x1,x2,y1,y2) (0)
-/* TODO implement the OVERLAP checking mechanism - currently dummy op only */
+/* Two half-open intervals can share an endpoint without overlapping. */
 #define OVERLAP(x1, x2, y1, y2) ((x1) < (y2) && (y1) < (x2))
 
 
@@ -130,13 +131,13 @@ int pgmalloc(struct pcb_t *proc, uint32_t size, uint32_t reg_index);
 int pgfree_data(struct pcb_t *proc, uint32_t reg_index);
 int pgread(
 		struct pcb_t * proc, // Process executing the instruction
-		uint32_t source, // Index of source register
-		uint32_t offset, // Source address = [source] + [offset]
+		uint32_t source, // Source region ID
+		uint32_t offset, // Byte offset within the region
 		uint32_t destination);
 int pgwrite(
 		struct pcb_t * proc, // Process executing the instruction
-		BYTE data, // Data to be wrttien into memory
-		uint32_t destination, // Index of destination register
+		BYTE data, // Byte to write
+		uint32_t destination, // Destination region ID
 		uint32_t offset);
 /* Local VM prototypes */
 struct vm_rg_struct * get_symrg_byid(struct mm_struct* mm, int rgid);
@@ -146,7 +147,7 @@ int inc_vma_limit(struct pcb_t *caller, int vmaid, int inc_sz, int* inc_limit_re
 int find_victim_page(struct mm_struct* mm, int *pgn);
 struct vm_area_struct *get_vma_by_num(struct mm_struct *mm, int vmaid);
 
-/* MEM/PHY protypes */
+/* Physical memory operations */
 int MEMPHY_get_freefp(struct memphy_struct *mp, int *fpn);
 int MEMPHY_put_freefp(struct memphy_struct *mp, int fpn);
 int MEMPHY_read(struct memphy_struct * mp, int addr, BYTE *value);
